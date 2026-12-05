@@ -43,7 +43,7 @@ MIN_API="$(_android_dev_prop android.minSdk 24)"                        # minSdk
 BUILD_TOOLS_VERSION="$(_android_dev_prop android.buildToolsVersion 36.0.0)"
 NDK_VERSION="$(_android_dev_prop android.ndkVersion 27.0.12077973)"
 CMAKE_VERSION="$(_android_dev_prop android.cmakeVersion 3.22.1)"
-ABIS="$(_android_dev_prop android.abis 'arm64-v8a,x86_64')"             # NDK ABIs
+ABIS="$(_android_dev_prop android.abis 'arm64-v8a,armeabi-v7a,x86_64,x86')" # NDK ABIs
 APP_ID="$(_android_dev_prop android.applicationId com.example.nativeapp)"
 APP_VERSION_CODE="$(_android_dev_prop android.versionCode 1)"
 APP_VERSION_NAME="$(_android_dev_prop android.versionName 1.0)"
@@ -52,6 +52,24 @@ APP_VERSION_NAME="$(_android_dev_prop android.versionName 1.0)"
 # Exported for child processes (bootstrap, build.sh, Gradle via env-run.sh).
 export API_LEVEL TARGET_API MIN_API BUILD_TOOLS_VERSION NDK_VERSION CMAKE_VERSION
 export ABIS APP_ID APP_VERSION_CODE APP_VERSION_NAME
+
+# ---------------------------------------------------------------------------
+# Debug signing identity. AGP puts debug.keystore under the Android user home
+# and, on Linux, follows XDG_CONFIG_HOME (so Gradle and the Gradle-free build
+# must agree or their APKs cannot update each other).
+# ---------------------------------------------------------------------------
+if [[ -n "${ANDROID_DEBUG_KEYSTORE:-}" ]]; then
+    : # explicit override
+elif [[ -n "${ANDROID_USER_HOME:-}" ]]; then
+    ANDROID_DEBUG_KEYSTORE="$ANDROID_USER_HOME/debug.keystore"
+elif [[ -n "${ANDROID_PREFS_ROOT:-}" ]]; then
+    ANDROID_DEBUG_KEYSTORE="$ANDROID_PREFS_ROOT/debug.keystore"
+elif [[ -n "${XDG_CONFIG_HOME:-}" ]]; then
+    ANDROID_DEBUG_KEYSTORE="$XDG_CONFIG_HOME/.android/debug.keystore"
+else
+    ANDROID_DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
+fi
+export ANDROID_DEBUG_KEYSTORE
 
 # ---------------------------------------------------------------------------
 # Android SDK location. Explicit environment wins; otherwise try common paths.

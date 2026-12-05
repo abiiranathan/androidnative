@@ -26,8 +26,9 @@ readonly ALIGNED_APK="$BUILD/app.aligned.apk"
 readonly ANDROID_JAR="$ANDROID_HOME/platforms/android-$API_LEVEL/android.jar"
 readonly TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST_TAG/bin"
 
-# Debug signing identity (same convention as Android Studio's debug.keystore).
-readonly KEYSTORE="${KEYSTORE:-$HOME/.android/debug.keystore}"
+# Debug signing identity. env.sh resolves the same location AGP uses, so a
+# Gradle-built APK and a build.sh-built APK can update each other.
+readonly KEYSTORE="${KEYSTORE:-$ANDROID_DEBUG_KEYSTORE}"
 readonly KS_ALIAS="androiddebugkey"
 readonly KS_PASS="android"
 
@@ -128,6 +129,8 @@ check_symbols() {
 
 # aapt2 requires a package attribute, while AGP requires it to be absent from
 # the source manifest. Generate an equivalent manifest just for this build.
+# Native libraries are stored uncompressed and page-aligned (see the zip
+# command below), so tell the platform not to extract them.
 generate_manifest() {
     awk -v pkg="$APP_ID" '
         !done && /<manifest([[:space:]>])/ {
@@ -135,6 +138,12 @@ generate_manifest() {
                 sub(/<manifest/, "<manifest package=\"" pkg "\"")
             }
             done = 1
+        }
+        !appdone && /<application([[:space:]>]|$)/ {
+            if ($0 !~ /extractNativeLibs=/) {
+                sub(/<application/, "<application android:extractNativeLibs=\"false\"")
+            }
+            appdone = 1
         }
         { print }
     ' "$APP_DIR/AndroidManifest.xml" > "$BUILD/AndroidManifest.xml"
@@ -182,18 +191,19 @@ build_apk() {
 
     echo ">> package"
     zip -q -j "$UNSIGNED_APK" "$BUILD/dex/classes.dex"
-    (cd "$BUILD/stage" && zip -q -r "$UNSIGNED_APK" lib)
-    # Native libraries stay deflated here and are extracted at install time
-    # (extractNativeLibs defaults to true when the manifest is silent), so what
-    # matters for 16 KB-page devices is the ELF segment alignment set by
-    # -Wl,-z,max-page-size above, not zip-level page alignment (zipalign -P 16).
-    zipalign -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-    zipalign -c 4 "$ALIGNED_APK" || die "zipalign verification failed for $ALIGNED_APK"
+    # -0 stores the .so files without compression so zipalign can page-align
+    # them. Android 14+ rejects extractNativeLibs=false APKs whose native
+    # libraries are compressed or not aligned (including 16 KB-page devices).
+    (cd "$BUILD/stage" && zip -q -0 -r "$UNSIGNED_APK" lib)
+    zipalign -P 16 -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+    zipalign -c -P 16 4 "$ALIGNED_APK" || die "zipalign verification failed for $ALIGNED_APK"
 
     ensure_keystore
     apksigner sign --ks "$KEYSTORE" --ks-key-alias "$KS_ALIAS" \
         --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
-        --min-sdk-version "$MIN_API" --out "$APK" "$ALIGNED_APK"
+        --min-sdk-version "$MIN_API" \
+        --v1-signing-enabled true --v2-signing-enabled true \
+        --v3-signing-enabled true --out "$APK" "$ALIGNED_APK"
     apksigner verify --verbose "$APK" >/dev/null
     echo ">> built $APK"
 }
@@ -239,14 +249,16 @@ case "$cmd" in
         check_env
         require_device
         [[ -f "$APK" ]] || { build_native; build_apk; }
-        adb install -r "$APK"
+        "$ROOT/scripts/apk-info.sh" "$APK" --require-device
+        adb install -r --no-streaming "$APK"
         ;;
     run)
         check_env
         require_device
         build_native
         build_apk
-        adb install -r "$APK"
+        "$ROOT/scripts/apk-info.sh" "$APK" --require-device
+        adb install -r --no-streaming "$APK"
         adb shell am start -n "$APP_ID/$ACTIVITY"
         ;;
     log)

@@ -31,7 +31,10 @@ val androidSdkDirectory = androidComponents.sdkComponents.sdkDirectory
 val toolBuildTools: String = configString("android.buildToolsVersion", "36.0.0")
 val toolNdk: String = configString("android.ndkVersion", "27.0.12077973")
 val toolCmake: String = configString("android.cmakeVersion", "3.22.1")
-val abis: List<String> = configString("android.abis", "arm64-v8a,x86_64")
+val abis: List<String> = configString(
+    "android.abis",
+    "arm64-v8a,armeabi-v7a,x86_64,x86"
+)
     .split(Regex("[,\\s]+"))
     .filter { it.isNotEmpty() }
 require(abis.isNotEmpty()) { "android.abis in gradle.properties must not be empty" }
@@ -59,10 +62,30 @@ android {
         }
     }
 
+    signingConfigs {
+        // v2 is what modern Android requires; v3 adds key-rotation support.
+        // v1 is only needed below Android 7.0, so emit it only when minSdk
+        // actually requires it.
+        getByName("debug") {
+            enableV1Signing = sdkMin < 24
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    packaging {
+        // Store native libraries uncompressed and page-aligned inside the APK.
+        // This is required for extractNativeLibs=false and for 16 KB-page
+        // devices, and avoids install failures on stricter Android 14 builds.
+        jniLibs {
+            useLegacyPackaging = false
         }
     }
 
@@ -89,7 +112,7 @@ android {
 
     lint {
         // abiFilters is built from gradle.properties, which Lint cannot
-        // evaluate; x86_64 is included, so this is a false positive.
+        // evaluate; x86/x86_64 are included, so this is a false positive.
         disable += "ChromeOsAbiSupport"
     }
 }

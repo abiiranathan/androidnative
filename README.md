@@ -16,13 +16,16 @@ source env.sh           # optional for interactive shells; scripts do this thems
 make doctor             # verify JDK, SDK, NDK, CMake and adb
 make test               # host-side C tests (no device required)
 make apk                # debug APK
+make apk-info           # SDK/ABI/signature check (also checks a connected phone)
 adb devices             # confirm the phone is authorised
 make install            # install on the connected device
 make run                # install + launch
 ```
 
 The debug APK is at
-`app/build/outputs/apk/debug/app-debug.apk`.
+`app/build/outputs/apk/debug/app-debug.apk`. It is a universal APK containing
+64-bit ARM, 32-bit ARM and x86/x86_64 native code, so it installs on both modern
+phones and 32-bit-only Android 14 devices.
 
 If `./gradlew` already exists, a system Gradle is **not** required. Gradle
 downloads the pinned wrapper distribution on the first build.
@@ -81,7 +84,7 @@ signing and Play Store preparation, see **[CUSTOMIZING.md](CUSTOMIZING.md)**.
 | `tests/test_core.c`                       | Host-side unit tests for `core.c`.                                                                                                              |
 | `.vscode/`                                | Java/Kotlin/clangd extension recommendations and project settings.                                                                              |
 | `build.sh`                                | Gradle-free fallback: NDK clang → aapt2 → javac → d8 → zipalign → apksigner.                                                                    |
-| `scripts/`                                | `env-run`, `doctor`, wrapper generation, device check, `local.properties`.                                                                      |
+| `scripts/`                                | `env-run`, `doctor`, `apk-info`, wrapper generation, device check, `local.properties`.                                                          |
 | `Makefile`                                | Developer entry points (see `make help`).                                                                                                       |
 | `QUICKSTART.md`                           | Clean-machine walkthrough, from prerequisites to a running app.                                                                                 |
 | `CUSTOMIZING.md`                          | File-by-file guide: app identity, SDK/API updates, dependencies, signing and Play Store.                                                        |
@@ -101,6 +104,7 @@ Run `make help` for the full list.
 | `make unit-test`      | Run the JVM/Kotlin unit tests (`:app:testDebugUnitTest`).              |
 | `make apk`            | Debug APK via Gradle.                                                  |
 | `make apk-raw`        | Debug APK without Gradle (offline/no-wrapper fallback).                |
+| `make apk-info`       | Print SDK/ABI/signature details and check the connected device.        |
 | `make release`        | Release APK, signed with the local debug key.                          |
 | `make bundle`         | Release App Bundle (`.aab`) for Play; configure release signing first. |
 | `make dist`           | Clean source archive in `dist/`, with SHA-256 checksum.                |
@@ -162,8 +166,27 @@ such as `.classpath`, `app/bin/` and `app/.cxx/` are gitignored.
 If more than one device is attached, select one with
 `ANDROID_SERIAL=<serial> make run`.
 
-The debug APK contains `arm64-v8a` and `x86_64` native libraries. Most phones
-use `arm64-v8a`; an x86_64 emulator uses the other.
+The debug APK is universal: it contains `arm64-v8a`, `armeabi-v7a`, `x86` and
+`x86_64` native libraries. Most phones use `arm64-v8a`; 32-bit phones and
+tablets (including some Android 14 devices) use `armeabi-v7a`; emulators use
+the x86 entries. `make apk-info` prints the ABIs and checks the connected phone.
+
+## Install troubleshooting
+
+Android 14 is stricter about sideloading, but it is not necessarily the cause.
+Run `make apk-info` (or `scripts/apk-info.sh path/to/app.apk`) first. It checks
+the APK's minimum/target SDK, native ABIs, signature schemes and page alignment,
+and compares them with a connected phone. Common failures:
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `INSTALL_FAILED_DEPRECATED_SDK_VERSION` / "app isn't compatible" | APK targets an API below 23 (Android 14's floor) | Rebuild with this template (`targetSdk=36`); do not install an old APK |
+| `INSTALL_FAILED_NO_MATCHING_ABIS` / "app isn't compatible with your phone" | Phone has a 32-bit-only CPU/userspace but the APK contains only 64-bit libs | The default `android.abis` now includes `armeabi-v7a`; rebuild the APK |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` / signatures do not match | A copy with the same package name but a different signing key is installed | `adb uninstall <applicationId>`, then install again |
+| "App not installed" with no detail | The APK was truncated/corrupted in transit, or the phone blocks unknown sources for that file manager | Rebuild, copy again, and enable **Install unknown apps** for the app opening the APK |
+
+`make install` runs the same compatibility check before calling
+`adb install -r --no-streaming`.
 
 ## Versions
 
@@ -176,7 +199,7 @@ android.minSdk=24
 android.buildToolsVersion=36.0.0
 android.ndkVersion=27.0.12077973
 android.cmakeVersion=3.22.1
-android.abis=arm64-v8a,x86_64
+android.abis=arm64-v8a,armeabi-v7a,x86_64,x86
 android.applicationId=com.example.nativeapp
 android.versionCode=1
 android.versionName=1.0

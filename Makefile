@@ -24,6 +24,7 @@ ifeq ($(strip $(APP_ID)),)
 APP_ID      := com.example.nativeapp
 endif
 APK_DEBUG   := $(ROOT)/app/build/outputs/apk/debug/app-debug.apk
+APK_INFO    := $(ROOT)/scripts/apk-info.sh
 
 # Arguments passed to Gradle. Deliberately NOT called GRADLE_OPTS: gradlew
 # reads that environment variable as *JVM* options, and make exports variables
@@ -32,7 +33,8 @@ APK_DEBUG   := $(ROOT)/app/build/outputs/apk/debug/app-debug.apk
 GRADLE_ARGS ?= --console=plain
 
 .PHONY: help bootstrap doctor wrapper wrapper-force wrapper-checksum local-properties \
-		test test-sanitize unit-test apk apk-raw release bundle install install-raw run run-raw \
+		test test-sanitize unit-test apk apk-raw apk-info release bundle \
+		install install-raw run run-raw \
 		log devices require-device connected-test uninstall clean dist distclean \
 		check check-symbols check-docs fuzz lint all
 
@@ -114,6 +116,9 @@ apk: local-properties $(GRADLE) ## Build the debug APK with Gradle
 apk-raw: ## Build the debug APK without Gradle (SDK command-line tools only)
 	@"$(ROOT)/build.sh" build
 
+apk-info: apk ## Show APK SDK/ABI/signature details and check the connected device
+	@"$(APK_INFO)" "$(APK_DEBUG)"
+
 release: local-properties $(GRADLE) ## Build a release APK (signed with the debug key locally)
 	@"$(ENV_RUN)" "$(GRADLE)" $(GRADLE_ARGS) :app:assembleRelease
 	@echo "APK: $(ROOT)/app/build/outputs/apk/release/app-release.apk"
@@ -136,7 +141,8 @@ devices: ## List connected devices
 	@"$(ENV_RUN)" adb devices -l
 
 install: require-device apk ## Install the debug APK on the connected device
-	@"$(ENV_RUN)" adb install -r "$(APK_DEBUG)"
+	@"$(APK_INFO)" "$(APK_DEBUG)" --require-device
+	@"$(ENV_RUN)" adb install -r --no-streaming "$(APK_DEBUG)"
 
 run: require-device install ## Build, install and launch on the connected device
 	@"$(ENV_RUN)" adb shell am start -W -n "$(APP_ID)/.MainActivity"
@@ -177,6 +183,7 @@ lint: local-properties $(GRADLE) ## Run Android Lint on the debug variant
 	@"$(ENV_RUN)" "$(GRADLE)" $(GRADLE_ARGS) :app:lintDebug
 
 check: test unit-test apk ## Host + JVM tests and debug APK
+	@"$(APK_INFO)" "$(APK_DEBUG)"
 	@echo "check: ok"
 
 all: check ## Alias for check

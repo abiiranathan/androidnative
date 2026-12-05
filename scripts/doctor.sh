@@ -21,6 +21,7 @@ printf '  Android SDK %s\n' "$ANDROID_HOME"
 section "Versions (gradle.properties)"
 printf '  compileSdk=%s targetSdk=%s minSdk=%s\n' "$API_LEVEL" "$TARGET_API" "$MIN_API"
 printf '  build-tools=%s ndk=%s cmake=%s\n' "$BUILD_TOOLS_VERSION" "$NDK_VERSION" "$CMAKE_VERSION"
+printf '  ABIs=%s\n' "$ABIS"
 
 section "JDK"
 if have java && have javac; then
@@ -61,9 +62,29 @@ if have sdkmanager; then ok "sdkmanager -> $(command -v sdkmanager)"; else bad "
 section "Native toolchain"
 toolchain="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST_TAG/bin"
 [[ -d "$toolchain" ]] && ok "NDK $NDK_VERSION ($NDK_HOST_TAG)" || bad "missing $toolchain (run make bootstrap)"
-[[ -x "$toolchain/aarch64-linux-android${MIN_API}-clang" ]] \
-    && ok "aarch64 clang" \
-    || bad "missing aarch64 clang wrapper"
+
+triple_for_abi() {
+    case "$1" in
+        arm64-v8a)   echo "aarch64-linux-android" ;;
+        armeabi-v7a) echo "armv7a-linux-androideabi" ;;
+        x86_64)      echo "x86_64-linux-android" ;;
+        x86)         echo "i686-linux-android" ;;
+        *)           echo "" ;;
+    esac
+}
+
+read -r -a abi_list <<< "${ABIS//,/ }"
+for abi in "${abi_list[@]}"; do
+    triple="$(triple_for_abi "$abi")"
+    if [[ -z "$triple" ]]; then
+        bad "unknown ABI '$abi' in android.abis"
+    elif [[ -x "$toolchain/${triple}${MIN_API}-clang" ]]; then
+        ok "$abi clang"
+    else
+        bad "missing ${triple}${MIN_API}-clang for $abi"
+    fi
+done
+
 [[ -x "$ANDROID_HOME/cmake/$CMAKE_VERSION/bin/cmake" ]] \
     && ok "SDK CMake $CMAKE_VERSION" \
     || bad "missing SDK CMake $CMAKE_VERSION (run make bootstrap)"

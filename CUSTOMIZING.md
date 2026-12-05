@@ -87,7 +87,7 @@ android.minSdk=24
 android.buildToolsVersion=36.0.0
 android.ndkVersion=27.0.12077973
 android.cmakeVersion=3.22.1
-android.abis=arm64-v8a,x86_64
+android.abis=arm64-v8a,armeabi-v7a,x86_64,x86
 android.versionCode=1
 android.versionName=1.0
 ```
@@ -103,7 +103,7 @@ stay in sync. Edit these values instead of hard-coding versions elsewhere.
 | `buildToolsVersion` | SDK build tools | Newer tools, AGP requirement |
 | `ndkVersion` | Native toolchain | Security/bug fixes, new API |
 | `cmakeVersion` | Native build system | NDK/CMake compatibility |
-| `abis` | Native CPU architectures | Add `armeabi-v7a` or drop emulator support |
+| `abis` | Native CPU architectures | Remove an ABI to shrink the APK; keep `arm64-v8a` and `armeabi-v7a` for phones |
 | `versionCode` | Integer build number | Increment for every Play upload |
 | `versionName` | User-visible version | Release naming |
 
@@ -158,11 +158,28 @@ minimum API level if you lower it.
 
 ### Native ABIs
 
+The default is a universal APK with all four ABIs:
+
 - `arm64-v8a` is required for modern phones and for Play's 64-bit requirement.
-- `x86_64` is useful for emulators.
-- Add `armeabi-v7a` only if you really need 32-bit devices; it increases APK
-  size and build time.
+- `armeabi-v7a` covers 32-bit-only devices, including some Android 14 phones
+  and tablets. Without it those devices fail with
+  `INSTALL_FAILED_NO_MATCHING_ABIS` ("app isn't compatible with your phone").
+  The native libraries are tiny, so the extra ABI costs only a few kilobytes.
+- `x86` and `x86_64` are useful for emulators.
 - Do not remove `arm64-v8a` from a Play build.
+
+Use `make apk-info` to see which ABIs an APK contains and whether the connected
+phone supports one of them.
+
+### Installing on Android 14 and newer
+
+Android 14 refuses to install APKs whose `targetSdk` is below 23; Android 15
+raises that floor to 24. This template targets 36, so it is not affected. Other
+common sideload failures are a missing 32-bit ABI, a different signing key for
+an already-installed copy of the same package, or a corrupted transfer. The
+`apk-info` script checks SDK level, ABIs, signatures and 16 KB page alignment:
+if it says the APK is installable, the remaining problem is on the phone side
+(unknown-sources permission, Play Protect, storage, or an existing package).
 
 ## 3. Add a dependency
 
@@ -536,9 +553,11 @@ keystore and `keystore.properties` securely rather than generating a new key.
 ### 5.6 The Gradle-free build
 
 `build.sh` / `make apk-raw` always uses the debug keystore or the `KEYSTORE`
-environment variable with the debug alias and password. It is a convenience
-fallback, not a Play signing path. Use Gradle and the release signing config
-for store builds.
+environment variable with the debug alias and password. `env.sh` resolves the
+same debug keystore location as AGP (honouring `ANDROID_USER_HOME`, then
+`ANDROID_PREFS_ROOT`, then `XDG_CONFIG_HOME`), so Gradle-built and raw-built
+APKs can update each other. It is a convenience fallback, not a Play signing
+path. Use Gradle and the release signing config for store builds.
 
 ## 6. Preparing for Google Play
 
@@ -600,8 +619,9 @@ version code can never be reused for the same application ID.
 ### Native 64-bit requirement
 
 Play requires 64-bit native libraries. This project ships `arm64-v8a`. The
-`x86_64` library is for emulators and does not replace `arm64-v8a`. If you
-change `android.abis`, keep a 64-bit phone ABI in the list.
+`x86`/`x86_64` libraries are for emulators and `armeabi-v7a` is for 32-bit
+devices; none of them replace `arm64-v8a`. If you change `android.abis`, keep a
+64-bit phone ABI in the list.
 
 ### App size and permissions
 
@@ -663,6 +683,7 @@ At minimum:
 make doctor
 make test
 make apk
+make apk-info
 ```
 
 Before merging or releasing:
@@ -672,7 +693,8 @@ make clean
 make test
 make test-sanitize
 make apk
-make connected-test     # with a device attached
+make apk-info            # SDK/ABI/signature check
+make connected-test      # with a device attached
 make lint
 ```
 
@@ -697,6 +719,7 @@ make bundle
 | Add a permission | `app/src/main/AndroidManifest.xml` (+ Java runtime request) | `make apk` |
 | Change UI | `app/src/main/java/.../MainActivity.java` | `make apk`, `make run` |
 | Change native code | `app/src/main/cpp/` | `make clean`, `make test`, `make apk` |
+| Check an APK or device | — | `make apk-info` |
 | Set up release signing | `app/build.gradle.kts`, `keystore.properties` | `make bundle` |
 | Bump the store version | `gradle.properties` | `make bundle` |
 | Publish to Play | see section 6 | `make bundle`, upload AAB |
