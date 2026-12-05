@@ -1,6 +1,7 @@
 import org.gradle.api.attributes.Attribute
 import org.gradle.api.file.FileCollection
 import org.gradle.plugins.ide.eclipse.model.Classpath
+import org.gradle.plugins.ide.eclipse.model.Container
 import org.gradle.plugins.ide.eclipse.model.Library
 import org.gradle.plugins.ide.eclipse.model.SourceFolder
 
@@ -130,10 +131,26 @@ eclipse {
         file.whenMerged {
             val cp = this as Classpath
 
-            // Tell JDT LS where the project source roots are
-            cp.entries.add(SourceFolder("src/main/java", null))
-            cp.entries.add(SourceFolder("src/test/java", null))
-            cp.entries.add(SourceFolder("src/androidTest/java", null))
+            // Tell JDT LS where the project source roots are (the default
+            // model already adds src/main/java, so only add missing ones).
+            val sourcePaths = cp.entries
+                .filterIsInstance<SourceFolder>()
+                .mapTo(mutableSetOf()) { it.path }
+            for (sourcePath in listOf("src/main/java", "src/test/java",
+                    "src/androidTest/java")) {
+                if (sourcePaths.add(sourcePath)) {
+                    cp.entries.add(SourceFolder(sourcePath, null))
+                }
+            }
+
+            // android.jar contains java.* stubs. Keeping the JDK container as
+            // well makes JDT report "package java.io is accessible from more
+            // than one module: <unnamed>, java.base". Android projects use
+            // android.jar as their only platform library.
+            cp.entries.removeAll { entry ->
+                entry is Container &&
+                    entry.path.startsWith("org.eclipse.jdt.launching.JRE_CONTAINER")
+            }
 
             // Add android.jar so android.* imports resolve
             val androidJar = androidSdkDirectory.get()
@@ -141,6 +158,16 @@ eclipse {
                 .asFile
             if (androidJar.isFile) {
                 cp.entries.add(Library(fileReference(androidJar)))
+            }
+
+            // android.jar omits the java.lang.invoke classes that lambdas and
+            // string concatenation compile against. The build-tools stub jar
+            // supplies exactly those, without re-adding java.io/java.base.
+            val lambdaStubs = androidSdkDirectory.get()
+                .file("build-tools/$toolBuildTools/core-lambda-stubs.jar")
+                .asFile
+            if (lambdaStubs.isFile) {
+                cp.entries.add(Library(fileReference(lambdaStubs)))
             }
         }
     }
