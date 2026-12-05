@@ -105,6 +105,7 @@ Run `make help` for the full list.
 | `make apk`            | Debug APK via Gradle.                                                  |
 | `make apk-raw`        | Debug APK without Gradle (offline/no-wrapper fallback).                |
 | `make apk-info`       | Print SDK/ABI/signature details and check the connected device.        |
+| `make ide`            | Regenerate the JARs the Java language server reads.                    |
 | `make release`        | Release APK, signed with the local debug key.                          |
 | `make bundle`         | Release App Bundle (`.aab`) for Play; configure release signing first. |
 | `make dist`           | Clean source archive in `dist/`, with SHA-256 checksum.                |
@@ -139,12 +140,18 @@ IDEs find the same SDK.
 ## Editor setup
 
 VS Code settings and extension recommendations (Java, Kotlin and clangd) are
-included. The Java language server reads the generated Eclipse classpath;
-refresh it after adding or changing dependencies:
+included. If the Java extension uses Buildship to import the Gradle project, its
+Gradle daemon must run on a full JDK 21+ (with `jlink`) because AGP needs it
+during import. `make ide` prints a suitable path and regenerates the JARs the
+language server reads:
 
 ```sh
-./gradlew :app:eclipseClasspath
+make ide
+# Java Gradle JDK: /usr/lib/jvm/java-27-openjdk
 ```
+
+Set that path as `"java.import.gradle.java.home"` if your setup needs it, then
+run **Java: Reload Projects**. A normal `make apk` also regenerates the JARs.
 
 clangd reads the native compile database produced by the Gradle build. Build
 once after a clean (for example `make apk`) to regenerate it. Generated files

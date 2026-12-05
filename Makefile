@@ -33,7 +33,7 @@ APK_INFO    := $(ROOT)/scripts/apk-info.sh
 GRADLE_ARGS ?= --console=plain
 
 .PHONY: help bootstrap doctor wrapper wrapper-force wrapper-checksum local-properties \
-		test test-sanitize unit-test apk apk-raw apk-info release bundle \
+		test test-sanitize unit-test apk apk-raw apk-info ide release bundle \
 		install install-raw run run-raw \
 		log devices require-device connected-test uninstall clean dist distclean \
 		check check-symbols check-docs fuzz lint all
@@ -119,6 +119,10 @@ apk-raw: ## Build the debug APK without Gradle (SDK command-line tools only)
 apk-info: apk ## Show APK SDK/ABI/signature details and check the connected device
 	@"$(APK_INFO)" "$(APK_DEBUG)"
 
+ide: local-properties $(GRADLE) ## Regenerate the JARs and print a JDK for the Java server
+	@printf 'Java Gradle JDK: '; "$(ROOT)/scripts/ensure-ide-jdk.sh"
+	@"$(ENV_RUN)" "$(GRADLE)" $(GRADLE_ARGS) :app:generateDebugRFile :app:bundleDebugClassesToCompileJar
+
 release: local-properties $(GRADLE) ## Build a release APK (signed with the debug key locally)
 	@"$(ENV_RUN)" "$(GRADLE)" $(GRADLE_ARGS) :app:assembleRelease
 	@echo "APK: $(ROOT)/app/build/outputs/apk/release/app-release.apk"
@@ -167,6 +171,7 @@ uninstall: require-device ## Remove the app from the device
 clean: ## Remove build outputs (keeps caches and the wrapper)
 	@rm -rf "$(ROOT)/build" "$(ROOT)/app/build" "$(ROOT)/app/bin" "$(ROOT)/app/.cxx"
 	@echo "cleaned build outputs"
+	@echo "run 'make ide' to restore the Java language server classpath"
 
 distclean: clean ## Also remove caches, local.properties, IDE files and dist/
 	@rm -rf "$(ROOT)/.gradle" "$(ROOT)/.idea" "$(ROOT)/local.properties" "$(ROOT)/dist" \
