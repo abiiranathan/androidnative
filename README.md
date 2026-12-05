@@ -153,6 +153,10 @@ make ide
 Set that path as `"java.import.gradle.java.home"` if your setup needs it, then
 run **Java: Reload Projects**. A normal `make apk` also regenerates the JARs.
 
+`make ide` also recreates the gitignored `.settings` and `app/.settings`
+Buildship metadata. If VS Code says **“Missing Gradle project configuration
+folder: .settings”**, run `make ide` and reload the Java projects.
+
 clangd reads the native compile database produced by the Gradle build. Build
 once after a clean (for example `make apk`) to regenerate it. Generated files
 such as `.classpath`, `app/bin/` and `app/.cxx/` are gitignored.

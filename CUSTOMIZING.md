@@ -720,7 +720,7 @@ make bundle
 | Change UI | `app/src/main/java/.../MainActivity.java` | `make apk`, `make run` |
 | Change native code | `app/src/main/cpp/` | `make clean`, `make test`, `make apk` |
 | Check an APK or device | — | `make apk-info` |
-| Restore Java intellisense after `make clean` | — | `make ide`, then **Java: Reload Projects** |
+| Restore Java intellisense or `.settings` after a clean/delete | — | `make ide`, then **Java: Reload Projects** |
 | Set up release signing | `app/build.gradle.kts`, `keystore.properties` | `make bundle` |
 | Bump the store version | `gradle.properties` | `make bundle` |
 | Publish to Play | see section 6 | `make bundle`, upload AAB |
