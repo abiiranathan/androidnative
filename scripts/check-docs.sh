@@ -8,6 +8,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 properties="$root/gradle.properties"
 compile_sdk="$(sed -n 's/^android\.compileSdk=//p' "$properties" | tail -n 1)"
 target_sdk="$(sed -n 's/^android\.targetSdk=//p' "$properties" | tail -n 1)"
+abis="$(sed -n 's/^android\.abis=//p' "$properties" | tail -n 1)"
 
 [[ "$compile_sdk" =~ ^[0-9]+$ ]] || {
     echo "error: android.compileSdk must be a plain integer in $properties" >&2
@@ -15,6 +16,10 @@ target_sdk="$(sed -n 's/^android\.targetSdk=//p' "$properties" | tail -n 1)"
 }
 [[ "$target_sdk" =~ ^[0-9]+$ ]] || {
     echo "error: android.targetSdk must be a plain integer in $properties" >&2
+    exit 1
+}
+[[ -n "$abis" ]] || {
+    echo "error: android.abis must not be empty in $properties" >&2
     exit 1
 }
 
@@ -37,6 +42,7 @@ require_contains() {
 for file in README.md CUSTOMIZING.md; do
     require_line "$file" "android.compileSdk=$compile_sdk"
     require_line "$file" "android.targetSdk=$target_sdk"
+    require_line "$file" "android.abis=$abis"
 done
 
 require_line QUICKSTART.md "- \`platforms;android-$compile_sdk\`"
@@ -46,4 +52,4 @@ if (( target_sdk >= 36 )); then
     require_contains CUSTOMIZING.md "This template pins \`targetSdk=$target_sdk\`, so no target API bump is needed"
 fi
 
-echo ">> documentation SDK examples match compileSdk=$compile_sdk and targetSdk=$target_sdk"
+echo ">> documentation SDK/ABI examples match compileSdk=$compile_sdk, targetSdk=$target_sdk, abis=$abis"

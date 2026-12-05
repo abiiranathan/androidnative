@@ -285,8 +285,10 @@ make check        # host + JVM tests and debug APK
 debug keystore; configure a real upload key before publishing to a store. See
 [Signing the APK or App Bundle](CUSTOMIZING.md#5-signing-the-apk-or-app-bundle).
 
-The debug APK contains `arm64-v8a` and `x86_64` native libraries. Most phones
-use the first; x86_64 emulators use the second.
+The debug APK is universal: it contains `arm64-v8a`, `armeabi-v7a`, `x86` and
+`x86_64` native libraries. Most phones use `arm64-v8a`; 32-bit phones and
+tablets (including some Android 14 devices) use `armeabi-v7a`; emulators use
+the x86 entries. `make apk-info` prints the ABIs and checks the connected phone.
 
 ## 7. Connect a device
 
@@ -313,7 +315,8 @@ ANDROID_SERIAL=<serial> make run
 ## 8. Install, run and test on the device
 
 ```sh
-make install          # adb install -r
+make apk-info         # SDK/ABI/signature compatibility check
+make install          # checks compatibility, then adb install
 make run              # build, install and launch
 make log              # stream app + crash logs
 make connected-test   # instrumentation tests for the JNI boundary
@@ -323,6 +326,12 @@ make uninstall        # remove the app
 `make run` waits for the activity to start. The app displays a greeting from C,
 the device ABI and the API level. If it starts but shows an error, `make log`
 shows the native log tag and `AndroidRuntime` exceptions.
+
+If installation fails on Android 14+, run `make apk-info` first. It reports the
+APK's SDK levels, ABIs and signatures and compares the ABIs with the connected
+phone. The universal APK includes `armeabi-v7a`, which fixes the common
+`INSTALL_FAILED_NO_MATCHING_ABIS` failure on 32-bit-only devices. Signing-key
+mismatches require uninstalling the old copy once (`make uninstall`).
 
 ## 9. Clean up or start over
 
