@@ -119,7 +119,8 @@ apk-raw: ## Build the debug APK without Gradle (SDK command-line tools only)
 apk-info: apk ## Show APK SDK/ABI/signature details and check the connected device
 	@"$(APK_INFO)" "$(APK_DEBUG)"
 
-ide: local-properties $(GRADLE) ## Regenerate the JARs and print a JDK for the Java server
+ide: local-properties $(GRADLE) ## Restore IDE metadata/JARs and print a JDK for the Java server
+	@"$(ROOT)/scripts/ensure-buildship-metadata.sh"
 	@printf 'Java Gradle JDK: '; "$(ROOT)/scripts/ensure-ide-jdk.sh"
 	@"$(ENV_RUN)" "$(GRADLE)" $(GRADLE_ARGS) :app:generateDebugRFile :app:bundleDebugClassesToCompileJar
 

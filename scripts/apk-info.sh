@@ -74,17 +74,28 @@ else
 fi
 
 device_count="$(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { n++ } END { print n + 0 }')"
+serial="${ANDROID_SERIAL:-}"
+if [[ -z "$serial" ]] && (( device_count == 1 )); then
+    serial="$(adb devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1; exit }')"
+fi
+
 if (( device_count == 0 )); then
     if (( require_device )); then
         bad "no authorised adb device connected (check 'adb devices')"
     else
         echo "Device:     none connected; skipped device compatibility checks"
     fi
+elif [[ -z "$serial" ]]; then
+    if (( require_device )); then
+        bad "multiple devices connected; set ANDROID_SERIAL (make devices)"
+    else
+        echo "Device:     multiple connected; set ANDROID_SERIAL to check one"
+    fi
 else
-    device_sdk="$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
-    device_abis="$(adb shell getprop ro.product.cpu.abilist 2>/dev/null | tr -d '\r')"
+    device_sdk="$(adb -s "$serial" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r')"
+    device_abis="$(adb -s "$serial" shell getprop ro.product.cpu.abilist 2>/dev/null | tr -d '\r')"
     if [[ -z "$device_abis" ]]; then
-        device_abis="$(adb shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r')"
+        device_abis="$(adb -s "$serial" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r')"
     fi
     echo "Device:     Android SDK ${device_sdk:-?}, ABIs ${device_abis:-?}"
 
@@ -116,9 +127,9 @@ fi
 
 # A signature mismatch with an already installed copy is the most common
 # remaining sideload failure. Check package presence when possible.
-if (( device_count > 0 )); then
+if [[ -n "$serial" ]]; then
     package="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<<"$badging")"
-    if adb shell pm path "$package" >/dev/null 2>&1; then
+    if adb -s "$serial" shell pm path "$package" >/dev/null 2>&1; then
         echo "Note:       $package is already installed; use 'make uninstall' first if the signature differs"
     fi
 fi
